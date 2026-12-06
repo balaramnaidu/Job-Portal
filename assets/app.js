@@ -83,7 +83,11 @@
     REPORTS = (raw.meta && raw.meta.reports) || [];
     REFRESH = raw.meta && (raw.meta.last_refresh || raw.meta.generated_at) ? new Date(raw.meta.last_refresh || raw.meta.generated_at) : null;
     JOBS = raw.jobs.map((j) => {
+      j.company = j.company || "Unknown company";
+      j.title = j.title || "Untitled role";
       j._t = new Date(j.posted).getTime() || 0;
+      if (j._t > Date.now() + 86400e3) j._t = 0; // a future posting date isn't trusted: "Date not confirmed"
+      j._levels = j.levels && j.levels.length ? j.levels : [j.seniority];
       j._blob = [j.title, j.company, (j.skills || []).join(" "), (j.categories || []).join(" "), j.location].join(" ").toLowerCase();
       j._skills = new Set((j.skills || []).map((s) => s.toLowerCase()));
       if (j.skills && j.skills.some((s) => /llm|generative|rag|langchain/i.test(s))) j._skills.add("generative ai");
@@ -141,6 +145,15 @@
     const s = p.toString();
     return s ? "?" + s : "";
   }
+  // Employer feeds rarely give ZIP codes, so a ZIP search shows the jobs in that ZIP's state (from its first three digits).
+  const ZIP3 = [[5,5,"NY"],[10,27,"MA"],[28,29,"RI"],[30,38,"NH"],[39,49,"ME"],[50,54,"VT"],[55,55,"MA"],[56,59,"VT"],[60,69,"CT"],[70,89,"NJ"],
+    [100,149,"NY"],[150,196,"PA"],[197,199,"DE"],[200,205,"DC"],[206,219,"MD"],[220,246,"VA"],[247,268,"WV"],[270,289,"NC"],[290,299,"SC"],
+    [300,319,"GA"],[320,349,"FL"],[350,369,"AL"],[370,385,"TN"],[386,397,"MS"],[398,399,"GA"],[400,427,"KY"],[430,459,"OH"],[460,479,"IN"],
+    [480,499,"MI"],[500,528,"IA"],[530,549,"WI"],[550,567,"MN"],[569,569,"DC"],[570,577,"SD"],[580,588,"ND"],[590,599,"MT"],[600,629,"IL"],
+    [630,658,"MO"],[660,679,"KS"],[680,693,"NE"],[700,714,"LA"],[716,729,"AR"],[730,749,"OK"],[750,799,"TX"],[800,816,"CO"],[820,831,"WY"],
+    [832,838,"ID"],[840,847,"UT"],[850,865,"AZ"],[870,884,"NM"],[885,885,"TX"],[889,898,"NV"],[900,961,"CA"],[967,968,"HI"],[970,979,"OR"],
+    [980,994,"WA"],[995,999,"AK"]];
+  const zipState = (z) => { if (!/^\d{5}$/.test(z || "")) return null; const n = +z.slice(0, 3); const r = ZIP3.find(([a, b]) => n >= a && n <= b); return r ? r[2] : null; };
   function locationParse(text) {
     const out = {};
     const t = (text || "").trim();
@@ -170,10 +183,10 @@
     if (skip !== "skill" && f.skill.length && !f.skill.every((s) => j._skills.has(s.toLowerCase()))) return false;
     if (skip !== "state" && f.state.length && !f.state.some((s) => (j.states || []).includes(s))) return false;
     if (f.city && !(j.cities || []).concat([j.location || ""]).some((c) => c.toLowerCase().includes(f.city.toLowerCase()))) return false;
-    if (f.zip && !(j.zips || []).includes(f.zip) && !(j.location || "").includes(f.zip)) return false;
+    if (f.zip && !(j.zips || []).includes(f.zip) && !(j.location || "").includes(f.zip) && !(zipState(f.zip) && (j.states || []).includes(zipState(f.zip)))) return false;
     if (f.remote === "1" && !j._remote) return false;
     if (skip !== "mode" && f.mode.length && !f.mode.includes(j.mode)) return false;
-    if (skip !== "level" && f.level.length && !f.level.includes(j.seniority)) return false;
+    if (skip !== "level" && f.level.length && !f.level.some((l) => j._levels.includes(l))) return false;
     if (skip !== "exp" && f.exp.length) {
       const ok = f.exp.some((k) => {
         const e = EXP.find((x) => x[0] === k);
@@ -185,7 +198,7 @@
     }
     if (skip !== "type" && f.type.length && !f.type.some((t) => (j.etype || "").toLowerCase().startsWith(t.toLowerCase()))) return false;
     if (f.posted && +f.posted > 0 && !withinDays(j, +f.posted)) return false;
-    if (f.salary && !((j.salary_max || 0) >= +f.salary)) return false;
+    if (f.salary && !((j.salary_min || 0) >= +f.salary)) return false; // the range must start at the minimum
     if (f.fresh === "1" && !j.fresher) return false;
     if (f.opt === "1" && !/^Accepted/.test(j.opt || "")) return false;
     return true;
@@ -257,7 +270,7 @@
     const a = authOf(j);
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
     return `${closable ? `<button class="btn btn-ghost btn-sm close-detail" data-close aria-label="Close details">${ico("x", 16)}</button>` : ""}
-      <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${avatar(j.company)}<div><h2>${esc(j.title)}</h2><div class="co"><a href="#/jobs?company=${encodeURIComponent(j.company)}">${esc(j.company)}</a></div></div></div>
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${avatar(j.company)}<div style="min-width:0"><h2>${esc(j.title)}</h2><div class="co"><a href="#/jobs?company=${encodeURIComponent(j.company)}">${esc(j.company)}</a></div></div></div>
       <div class="badges">${badges(j)}</div>
       <div class="actions"><a class="btn btn-primary" href="${esc(safeUrl(j.url) || "#/job/" + j.id)}" target="_blank" rel="noopener noreferrer">Apply on employer site ${ico("external", 16)}</a>
         <a class="btn btn-outline" href="#/jobs?company=${encodeURIComponent(j.company)}">More from ${esc(short(j.company, 24))}</a></div>
@@ -422,15 +435,17 @@
     const cSkill = countBy(pool("skill"), (j) => [...j._skills]);
     const cState = countBy(pool("state"), (j) => j.states);
     const cMode = countBy(pool("mode"), (j) => j.mode);
-    const cLevel = countBy(pool("level"), (j) => j.seniority);
+    const cLevel = countBy(pool("level"), (j) => j._levels);
     const cExp = countBy(pool("exp"), (j) => { const y = j.exp_years; return y == null ? "nd" : y <= 2 ? "0-2" : y <= 5 ? "3-5" : y <= 9 ? "6-9" : "10+"; });
     const cType = countBy(pool("type"), (j) => (j.etype || "Not Disclosed").split(" ")[0]);
     const dynSkills = [...countBy(JOBS, (j) => j.skills).entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s).filter((s) => !SKILLS_FIXED.some((x) => x.toLowerCase() === s.toLowerCase())).slice(0, 25);
     const group = (id, title, body, open = true) => `<div class="fgroup${open ? "" : " closed"}" data-g="${id}"><button type="button" class="fh" aria-expanded="${open}">${esc(title)}<span aria-hidden="true">${open ? "−" : "+"}</span></button><div class="fb">${body}</div></div>`;
     const list = (name, items, sel, counts, limit) => {
-      const rows = items.map(([v, l]) => optRow(name, v, l, sel.includes(v), counts ? counts.get(v) || 0 : null));
-      if (!limit || rows.length <= limit) return rows.join("");
-      return rows.slice(0, limit).join("") + `<div class="more-wrap" hidden>${rows.slice(limit).join("")}</div><button type="button" class="more" data-more>Show ${rows.length - limit} more</button>`;
+      const row = ([v, l]) => optRow(name, v, l, sel.includes(v), counts ? counts.get(v) || 0 : null);
+      if (!limit || items.length <= limit) return items.map(row).join("");
+      // a ticked option past the limit stays visible, so a choice never disappears from view
+      const shown = items.filter((it, i) => i < limit || sel.includes(it[0])), rest = items.filter((it, i) => i >= limit && !sel.includes(it[0]));
+      return shown.map(row).join("") + (rest.length ? `<div class="more-wrap" hidden>${rest.map(row).join("")}</div><button type="button" class="more" data-more>Show ${rest.length} more</button>` : "");
     };
     const stateOpts = Object.entries(STATES).sort((a, b) => a[1].localeCompare(b[1]));
     return `
@@ -464,7 +479,7 @@
     if (f.sort === "newest") f.sort = "";
     return f;
   }
-  function commitFilters(f) {
+  function commitFilters(f, push) {
     // On a preset page (H-1B, Green Card, Remote, Freshers), removing the preset's own filter leaves the
     // preset: the same filters continue on All Jobs, so the heading never sits above unrelated results.
     if (VIEW.preset && Object.entries(PRESETS[VIEW.preset].f).some(([k, v]) => k !== "sort" && (Array.isArray(v) ? !(f[k] || []).length : !f[k]))) {
@@ -473,7 +488,10 @@
       return;
     }
     const route = VIEW.preset ? "#/" + VIEW.preset : "#/jobs";
-    history.replaceState(null, "", route + toQuery(f));
+    // Ticks, chips, sort and view each add a history step, so Back undoes them one at a time; typing replaces the step.
+    const url = route + toQuery(f);
+    if (url !== location.hash) { push ? history.pushState(null, "", url) : history.replaceState(null, "", url); }
+    ROUTED = location.hash;
     VIEW.f = { ...parseQuery(toQuery(f).slice(1)) };
     const open = $$(".fgroup", $("#filters")).filter((g) => !g.classList.contains("closed")).map((g) => g.dataset.g);
     const scroll = $("#filters").scrollTop;
@@ -518,7 +536,7 @@
     f.auth.forEach((a) => add("auth", a, (AUTH[a] || {}).short || a));
     f.cat.forEach((c) => add("cat", c, c)); f.skill.forEach((s) => add("skill", s, s));
     f.state.forEach((s) => add("state", s, STATES[s] || s));
-    if (f.city) add("city", "", f.city); if (f.zip) add("zip", "", "ZIP " + f.zip); if (f.remote === "1") add("remote", "", "Remote");
+    if (f.city) add("city", "", f.city); if (f.zip) add("zip", "", "ZIP " + f.zip + (zipState(f.zip) ? ` (jobs in ${STATES[zipState(f.zip)] || zipState(f.zip)})` : "")); if (f.remote === "1") add("remote", "", "Remote");
     f.mode.forEach((m) => add("mode", m, m)); f.level.forEach((l) => add("level", l, l)); f.exp.forEach((e) => add("exp", e, (EXP.find((x) => x[0] === e) || [])[1] || e));
     f.type.forEach((t) => add("type", t, t));
     if (f.posted) add("posted", "", (POSTED.find((p) => p[0] === f.posted) || [])[1]);
@@ -598,7 +616,7 @@
         ${card("Most requested skills", "Extracted from job descriptions.", barList(top(countBy(JOBS, (j) => j.skills), 15), JOBS.length, (k) => "#/jobs?skill=" + encodeURIComponent(k), "#6366F1"))}
         ${card("Top hiring companies", "Open roles in the latest data.", barList(top(countBy(JOBS, (j) => j.company), 15), JOBS.length, (k) => "#/jobs?company=" + encodeURIComponent(k), "#2563EB"))}
         ${card("Work arrangement", "Remote, hybrid and on-site share.", barList(top(countBy(JOBS, (j) => j.mode || "Not Disclosed"), 5), JOBS.length, (k) => MODES.includes(k) ? "#/jobs?mode=" + k : "#/jobs", "#0D9488"))}
-        ${card("Seniority", "Derived from job titles.", barList(LEVELS.map((l) => [l, countBy(JOBS, (j) => j.seniority).get(l) || 0]), JOBS.length, (k) => "#/jobs?level=" + encodeURIComponent(k), "#D4A853"))}
+        ${card("Seniority", "Derived from job titles.", barList(LEVELS.map((l) => [l, countBy(JOBS, (j) => j._levels).get(l) || 0]), JOBS.length, (k) => "#/jobs?level=" + encodeURIComponent(k), "#D4A853"))}
         ${card("Median posted salary by category", `Annualized midpoint, only where pay was disclosed (${fmt(disclosed)} jobs; hourly × 2,080).`, salRows.length ? barList(salRows.map(([c, v]) => [c, v, c]), 0, (k) => "#/jobs?cat=" + encodeURIComponent(k), "#059669").replace(/<span class="num">([\d,]+)<\/span>/g, (m, n) => `<span class="num">$${Math.round(+n.replace(/,/g, "") / 1000)}K</span>`) : '<p class="muted">Not enough disclosed salaries yet.</p>')}
         ${card("New postings by day", "Posting dates from employer career sites.", barList(dayRows, 0, () => "#/jobs?sort=", "#2563EB"))}
       </div></div></section>`;
@@ -646,7 +664,7 @@
         <p>Jobs are collected automatically from employers' own public job feeds. Posting dates come from the employer's system. Duplicates are removed, and application links are checked when collected. Each job links straight to the employer's original application page. ${m.max_age_days ? `Jobs stay listed for up to ${m.max_age_days} days after posting.` : ""}</p>
         <h2>Privacy</h2><p>No accounts, cookies, analytics or tracking. Your light/dark mode choice is the only thing stored, in your own browser. Searches stay in your browser and are never sent to a server.</p>
         <h2>Important disclaimer</h2><p>Job details and sponsorship labels are summarized from public postings and government data, and may be wrong or out of date. Past H-1B filings do not guarantee sponsorship. Always confirm details with the employer, and never pay anyone to get a job. Nothing on this site is legal or immigration advice.</p>
-        <h2>Contact</h2><p>${esc(c.note || "")}</p>${c.email ? `<p><a class="btn btn-outline" href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>` : ""}${(c.links || []).map((l) => `<p><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></p>`).join("")}
+        <h2>Contact</h2><p>${esc(c.note || "")}</p>${c.email ? `<p><a class="btn btn-outline" href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>` : ""}${(c.links || []).filter((l) => safeUrl(l.url)).map((l) => `<p><a class="btn btn-outline" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></p>`).join("")}
       </div></section>`;
   }
   const fmtDay = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
@@ -671,7 +689,9 @@
   }
 
   /* ------------------------------------------------------------------ router */
+  let ROUTED = null;
   function route() {
+    ROUTED = location.hash;
     const h = location.hash || "#/";
     const [path, qs] = h.slice(1).split("?");
     const parts = path.split("/").filter(Boolean);
@@ -707,13 +727,13 @@
       if (fh) { const g = fh.parentElement; g.classList.toggle("closed"); fh.setAttribute("aria-expanded", !g.classList.contains("closed")); fh.lastChild.textContent = g.classList.contains("closed") ? "+" : "−"; return; }
       if (t.closest("[data-more]")) { const b = t.closest("[data-more]"); b.previousElementSibling.hidden = false; b.remove(); return; }
       if (t.closest("#more-btn")) { showMore(); return; }
-      if (t.closest("#clear-f") || t.closest("#clear-2")) { const f = { view: VIEW.f.view }; if (VIEW.preset) { location.hash = "#/jobs"; return; } commitFilters(f); return; }
+      if (t.closest("#clear-f") || t.closest("#clear-2")) { const f = { view: VIEW.f.view }; if (VIEW.preset) { location.hash = "#/jobs"; return; } commitFilters(f, true); return; }
       if (t.closest("#open-filters")) { $("#filters").classList.add("open"); document.body.insertAdjacentHTML("beforeend", '<div class="scrim" id="scrim"></div>'); return; }
       if (t.closest("#close-filters") || t.closest("#scrim")) { $("#filters").classList.remove("open"); const s = $("#scrim"); if (s) s.remove(); return; }
       const rm = t.closest("[data-rm]");
-      if (rm) { const f = { ...VIEW.f }; const k = rm.dataset.rm; if (Array.isArray(f[k])) f[k] = f[k].filter((x) => x !== rm.dataset.v); else f[k] = ""; commitFilters(f); return; }
+      if (rm) { const f = { ...VIEW.f }; const k = rm.dataset.rm; if (Array.isArray(f[k])) f[k] = f[k].filter((x) => x !== rm.dataset.v); else f[k] = ""; commitFilters(f, true); return; }
       const vb = t.closest("[data-view]");
-      if (vb) { const f = readFilters(); f.view = vb.dataset.view === "table" ? "table" : ""; commitFilters(f); return; }
+      if (vb) { const f = readFilters(); f.view = vb.dataset.view === "table" ? "table" : ""; commitFilters(f, true); return; }
       const open = t.closest("[data-open]");
       const card = t.closest("[data-job]");
       if ((open || card) && $("#results") && $("#results").contains(t)) { e.preventDefault(); selectJob((open || card).dataset.open || card.dataset.job); return; }
@@ -724,7 +744,7 @@
       if (e.key === "Escape") { const f = $("#filters"); if (f && f.classList.contains("open")) $("#close-filters").click(); }
     });
     let deb;
-    document.addEventListener("change", (e) => { if (e.target.closest("#filters") || e.target.id === "sort") commitFilters(readFilters()); });
+    document.addEventListener("change", (e) => { if (e.target.closest("#filters") || e.target.id === "sort") commitFilters(readFilters(), e.target.type !== "text"); });
     document.addEventListener("input", (e) => {
       if (e.target.closest("#filters") && e.target.type === "text") { clearTimeout(deb); deb = setTimeout(() => { const pos = e.target.selectionStart, name = e.target.name; commitFilters(readFilters()); const el = $(`#filters [name="${name}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} } }, 350); }
     });
@@ -736,7 +756,10 @@
       themeIcon();
     });
     $("#menu-btn").addEventListener("click", () => { const n = $("#main-nav"); n.classList.toggle("open"); $("#menu-btn").setAttribute("aria-expanded", n.classList.contains("open")); });
-    window.addEventListener("hashchange", route);
+    // Back/Forward between filter steps fires popstate (and sometimes hashchange too); render each address once.
+    const onNav = () => { if (location.hash !== ROUTED) route(); };
+    window.addEventListener("hashchange", onNav);
+    window.addEventListener("popstate", onNav);
   }
   const themeIcon = () => { $("#theme-btn").innerHTML = ico(document.documentElement.getAttribute("data-theme") === "dark" ? "sun" : "moon", 18); };
 
@@ -745,7 +768,8 @@
     $("#brand-name").textContent = CFG.name; $("#brand-tag").textContent = CFG.tagline; $("#foot-name").textContent = CFG.name;
     $("#foot-msg").textContent = CFG.message;
     const c = CFG.contact || {};
-    $("#foot-contact").innerHTML = c.email ? `<a href="mailto:${esc(c.email)}">Contact us</a>` : `<a href="#/about">Contact</a>`;
+    const link = (c.links || []).find((l) => safeUrl(l.url));
+    $("#foot-contact").innerHTML = c.email ? `<a href="mailto:${esc(c.email)}">Contact us</a>` : link ? `<a href="${esc(safeUrl(link.url))}" target="_blank" rel="noopener noreferrer">Contact / report a problem</a>` : `<a href="#/about">Contact</a>`;
     $("#foot-legal").innerHTML = `© ${new Date().getFullYear()} ${esc(CFG.name)} · A free community initiative. Job details come from public employer postings. Always verify with the employer. Not legal or immigration advice.`;
     $("#menu-btn").innerHTML = ico("menu", 20);
     themeIcon();

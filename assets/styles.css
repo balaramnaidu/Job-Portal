@@ -156,7 +156,8 @@ header.site .brand, footer.site .brand { color: #fff; }
 .job:hover { border-color: #B8C7DD; }
 .job.sel { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
 .job-top { display: flex; gap: 12px; align-items: flex-start; }
-.job h3 { margin: 0 0 2px; font-size: 1rem; }
+.job h3 { margin: 0 0 2px; font-size: 1rem; overflow-wrap: anywhere; }
+.job .co, .detail .co, .detail-page .co, .detail h2, .detail-page h2, .co-card h3, .job .meta span { overflow-wrap: anywhere; min-width: 0; }
 .job h3 a { color: var(--text); }
 .job .co { font-weight: 600; color: var(--muted); font-size: .9rem; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: .84rem; margin-top: 8px; }

@@ -8,11 +8,11 @@ window.SITE_CONFIG = {
   favicon: "assets/logo.svg",
   contact: {
     email: "",                        // e.g. "hello@example.org" – leave empty to hide
-    note: "Questions, corrections or a job posting that should be removed? Reach out to the community volunteers.",
-    links: []                         // e.g. [{ label: "LinkedIn group", url: "https://..." }]
+    note: "Questions, corrections or a job posting that should be removed? Open an issue on the project's GitHub page (a free GitHub account is needed).",
+    links: [{ label: "Report a problem or request a removal (GitHub Issues)", url: "https://github.com/balaramnaidu/Job-Portal/issues" }]
   },
   dataUrl: "data/jobs.json",          // refreshed Sundays and Wednesdays by jobsearch.py (report/export)
   useWebFonts: true,                  // false = system fonts only (no third-party font request)
   pageSize: 30,
-  newJobHours: 24                     // "New Jobs Today" = posted within this many hours of the last data refresh
+  newJobHours: 24                     // "New" badge = posted within this many hours of now (date-only postings get one extra day)
 };
