@@ -510,7 +510,7 @@
   function pageJob(id) {
     const j = BY_ID.get(id);
     app.innerHTML = `<div class="container"><div class="detail-page">
-      <button class="btn btn-ghost btn-sm" onclick="history.length > 1 ? history.back() : (location.hash = '#/jobs')">${ico("back", 16)} Back to results</button>
+      <button class="btn btn-ghost btn-sm" onclick="window.__cbNav > 1 ? history.back() : (location.hash = '#/jobs')">${ico("back", 16)} Back to results</button>
       <div class="card" style="padding:24px;margin-top:10px">${j ? detailHTML(j, false) : `<div class="empty"><h2>Job not found</h2><p>This posting may have been removed in the latest refresh.</p><a class="btn btn-primary" href="#/jobs">Browse all jobs</a></div>`}</div>
       ${j ? `<h3 style="margin-top:28px">Similar jobs</h3><div class="job-list">${JOBS.filter((x) => x.id !== j.id && (x.categories || []).some((c) => (j.categories || []).includes(c))).slice(0, 5).map((x) => jobCard(x)).join("")}</div>` : ""}
     </div></div>`;
@@ -641,7 +641,11 @@
     const page = parts[0] || "home";
     $$("#main-nav a").forEach((a) => a.classList.toggle("active", a.dataset.nav === (page === "job" || page === "freshers" ? "jobs" : page === "reports" ? "resources" : page)));
     $("#main-nav").classList.remove("open");
-    document.title = `${CFG.name}${page !== "home" ? " – " + ({ jobs: "All Jobs", h1b: "H-1B Jobs", greencard: "Green Card Jobs", remote: "Remote Jobs", freshers: "Freshers & OPT", categories: "Job Categories", companies: "Companies", insights: "Job Market Insights", resources: "Resources", reports: "Weekly Job Reports", about: "About Us", job: "Job details" }[page] || "") : ""}`;
+    // pages visited inside the site; "Back to results" only goes back when there is a page of ours to return to
+    window.__cbNav = (window.__cbNav || 0) + 1;
+    const label = { jobs: "All Jobs", h1b: "H-1B Jobs", greencard: "Green Card Jobs", remote: "Remote Jobs", freshers: "Freshers & OPT", categories: "Job Categories", companies: "Companies", insights: "Job Market Insights", resources: "Resources", reports: "Weekly Job Reports", about: "About Us", job: "Job details" }[page];
+    const job = page === "job" && DATA ? BY_ID.get(parts[1]) : null;
+    document.title = job ? `${job.title} at ${job.company} – ${CFG.name}` : label ? `${CFG.name} – ${label}` : CFG.name;
     if (!DATA) return pageNoData();
     if (page === "home") pageHome();
     else if (page === "jobs") pageJobs(qs);
