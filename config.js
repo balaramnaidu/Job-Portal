@@ -11,7 +11,7 @@ window.SITE_CONFIG = {
     note: "Questions, corrections or a job posting that should be removed? Reach out to the community volunteers.",
     links: []                         // e.g. [{ label: "LinkedIn group", url: "https://..." }]
   },
-  dataUrl: "data/jobs.json",          // produced weekly by jobsearch.py (report/export)
+  dataUrl: "data/jobs.json",          // refreshed Sundays and Wednesdays by jobsearch.py (report/export)
   useWebFonts: true,                  // false = system fonts only (no third-party font request)
   pageSize: 30,
   newJobHours: 24                     // "New Jobs Today" = posted within this many hours of the last data refresh

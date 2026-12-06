@@ -103,7 +103,7 @@
     if (Q_CACHE.q !== q) Q_CACHE = { q, tests: q.toLowerCase().split(/\s+/).filter(Boolean).map(termTest) };
     return Q_CACHE.tests;
   };
-  // Ages are measured from now, not from the weekly data refresh, so "Posted today" and "New" stay true all week.
+  // Ages are measured from now, not from the data refresh (Sundays and Wednesdays), so labels stay accurate between refreshes.
   // A date-only posting (midnight) gets one extra day, because its hour is unknown.
   const dateOnly = (j) => /T00:00:00/.test(j.posted || "");
   const ageMs = (j) => Date.now() - j._t;
@@ -341,7 +341,7 @@
           <a class="btn btn-outline" href="#/freshers">Explore ${fmt(JOBS.filter((j) => j.fresher).length)} fresher jobs ${ico("arrow", 14)}</a>
         </div></div></section>
       ${REPORTS.length ? `<section class="section" style="padding-top:0"><div class="container">
-        <div class="section-head"><div><h2>This week's job reports</h2><p>Printable reports from the ${esc(fmtDay(REPORTS[0].date))} weekly run. Share them with friends.</p></div><a class="btn btn-outline btn-sm" href="#/reports">All reports ${ico("arrow", 14)}</a></div>
+        <div class="section-head"><div><h2>Latest job reports</h2><p>Printable reports from the ${esc(fmtDay(REPORTS[0].date))} run. Share them with friends.</p></div><a class="btn btn-outline btn-sm" href="#/reports">All reports ${ico("arrow", 14)}</a></div>
         <div class="res-grid">${REPORTS[0].files.map(reportCard).join("")}</div>
       </div></section>` : ""}`;
     $("#hero-search").addEventListener("submit", (e) => {
@@ -619,7 +619,7 @@
     ];
     app.innerHTML = `<div class="page-hero"><div class="container"><h1>Resources</h1><p>Official government sources and trusted references for work authorization and job searching.</p></div></div>
       <section class="section"><div class="container">
-        ${REPORTS.length ? `<div class="section-head"><div><h2>Weekly job reports</h2><p>Latest: ${esc(fmtDay(REPORTS[0].date))}</p></div><a class="btn btn-outline btn-sm" href="#/reports">All weeks ${ico("arrow", 14)}</a></div>
+        ${REPORTS.length ? `<div class="section-head"><div><h2>Job reports</h2><p>Latest: ${esc(fmtDay(REPORTS[0].date))}</p></div><a class="btn btn-outline btn-sm" href="#/reports">All reports ${ico("arrow", 14)}</a></div>
         <div class="res-grid" style="margin-bottom:34px">${REPORTS[0].files.map(reportCard).join("")}</div><h2>Official sources</h2>` : ""}
         <div class="res-grid">${R.map(([t, d, u]) => `<a class="card res" href="${u}" target="_blank" rel="noopener noreferrer" style="color:inherit"><h3>${esc(t)} ${ico("external", 13)}</h3><p class="muted small" style="margin:0">${esc(d)}</p></a>`).join("")}</div>
         <div class="prose" style="margin-top:34px">
@@ -658,11 +658,11 @@
       <p class="muted small" style="margin:0">${esc(r.audience)}</p></a>`;
   }
   function pageReports() {
-    app.innerHTML = `<div class="page-hero"><div class="container"><h1>Weekly Job Reports</h1><p>Every Sunday the search builds three printable reports. Each opens in a new tab, and you can save or print it.</p></div></div>
+    app.innerHTML = `<div class="page-hero"><div class="container"><h1>Job Reports</h1><p>Every Sunday and Wednesday the search builds three printable reports. Each opens in a new tab, and you can save or print it.</p></div></div>
       <section class="section"><div class="container">
       ${REPORTS.length ? REPORTS.map((w, k) => `<div class="section-head" style="${k ? "margin-top:30px" : ""}"><div><h2>${esc(fmtDay(w.date))}</h2><p>${fmt(w.files.reduce((s, f) => s + f.jobs, 0))} jobs across ${w.files.length} reports${k === 0 ? " · latest" : ""}</p></div></div>
         <div class="res-grid">${w.files.map(reportCard).join("")}</div>`).join("") : `<div class="card empty">No reports have been published yet.</div>`}
-      <p class="muted small" style="margin-top:24px">${ico("info", 13)} A report lists the jobs collected that week. The job search pages on this site also include the last ${esc((DATA.meta || {}).max_age_days || 30)} days, so jobs stay searchable after their week's report.</p>
+      <p class="muted small" style="margin-top:24px">${ico("info", 13)} A report lists the new jobs collected on that run. The job search pages on this site also include the last ${esc((DATA.meta || {}).max_age_days || 30)} days, so jobs stay searchable after their week's report.</p>
       </div></section>`;
   }
   function pageNoData() {
@@ -680,7 +680,7 @@
     $("#main-nav").classList.remove("open");
     // pages visited inside the site; "Back to results" only goes back when there is a page of ours to return to
     window.__cbNav = (window.__cbNav || 0) + 1;
-    const label = { jobs: "All Jobs", h1b: "H-1B Jobs", greencard: "Green Card Jobs", remote: "Remote Jobs", freshers: "Freshers & OPT", categories: "Job Categories", companies: "Companies", insights: "Job Market Insights", resources: "Resources", reports: "Weekly Job Reports", about: "About Us", job: "Job details" }[page];
+    const label = { jobs: "All Jobs", h1b: "H-1B Jobs", greencard: "Green Card Jobs", remote: "Remote Jobs", freshers: "Freshers & OPT", categories: "Job Categories", companies: "Companies", insights: "Job Market Insights", resources: "Resources", reports: "Job Reports", about: "About Us", job: "Job details" }[page];
     const job = page === "job" && DATA ? BY_ID.get(parts[1]) : null;
     document.title = job ? `${job.title} at ${job.company} – ${CFG.name}` : label ? `${CFG.name} – ${label}` : CFG.name;
     if (!DATA) return pageNoData();
