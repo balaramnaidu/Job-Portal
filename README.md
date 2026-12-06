@@ -40,14 +40,19 @@ python -m http.server 8765 --directory portal
 
 Then open http://localhost:8765.
 
-## Publishing for free (your choice)
+## Publishing
 
-Upload the whole `portal` folder to any free static host:
+The site is live at **https://job-portal-4p9.pages.dev** (Cloudflare Pages, free plan). It is built from the public GitHub repo **https://github.com/balaramnaidu/Job-Portal**, branch `main`. This `portal` folder is that repo.
 
-- **GitHub Pages**: push the folder to a public repo, then turn on *Settings → Pages* for it.
-- **Netlify** or **Cloudflare Pages**: drag and drop the `portal` folder in their dashboard (free tier).
+Cloudflare has no build step: it serves the files as they are, and it redeploys within a minute or two of every push to `main`.
 
-After each weekly run, upload the new `data/jobs.json` and `data/jobs.js` again, or push them if you use git.
+After a weekly run, publish the new data and reports:
+
+```
+python jobsearch/publish_portal.py YYYY-MM-DD
+```
+
+The script commits the `portal` folder and pushes it to `origin main`. If nothing changed, it does nothing.
 
 Publishing makes the data public. Each job links to the employer's own public posting and shows only public posting details.
 
