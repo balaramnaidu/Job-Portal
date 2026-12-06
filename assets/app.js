@@ -59,7 +59,7 @@
   ];
   const AUTH = {
     h1b_confirmed: { label: "H-1B sponsorship confirmed", short: "H-1B confirmed", cls: "b-h1b", color: "#059669" },
-    h1b_transfer: { label: "H-1B transfer accepted", short: "H-1B transfer", cls: "b-h1b", color: "#10B981" },
+    h1b_transfer: { label: "H-1B transfer accepted", short: "H-1B transfer only", cls: "b-h1b", color: "#10B981" },
     h1b_potential: { label: "Potential H-1B (sponsorship unconfirmed)", short: "Potential H-1B", cls: "b-pot", color: "#0D9488" },
     gc_sponsorship: { label: "Green Card sponsorship", short: "GC sponsorship", cls: "b-gcsp", color: "#D4A853" },
     gc_eligible: { label: "Green Card holders eligible", short: "GC eligible", cls: "b-gc", color: "#2563EB" },
@@ -94,8 +94,33 @@
       return j;
     });
     JOBS.sort((a, b) => b._t - a._t);
+    SKILL_WORDS = new Set(SKILLS_FIXED.concat(...JOBS.map((j) => j.skills || [])).map((s) => s.toLowerCase()));
+    COMPANIES = new Set(JOBS.map((j) => j._co));
   }
-  const isNew = (j) => REFRESH && (REFRESH.getTime() - j._t) <= (CFG.newJobHours || 24) * 3600e3 + (/T00:00:00/.test(j.posted) ? 86400e3 : 0);
+  let COMPANIES = new Set();
+  let Q_CACHE = { q: null, tests: [] };
+  const qTests = (q) => {
+    if (Q_CACHE.q !== q) Q_CACHE = { q, tests: q.toLowerCase().split(/\s+/).filter(Boolean).map(termTest) };
+    return Q_CACHE.tests;
+  };
+  // Ages are measured from now, not from the weekly data refresh, so "Posted today" and "New" stay true all week.
+  // A date-only posting (midnight) gets one extra day, because its hour is unknown.
+  const dateOnly = (j) => /T00:00:00/.test(j.posted || "");
+  const ageMs = (j) => Date.now() - j._t;
+  const isNew = (j) => j._t > 0 && ageMs(j) <= (CFG.newJobHours || 24) * 3600e3 + (dateOnly(j) ? 86400e3 : 0);
+  const withinDays = (j, days) => j._t > 0 && ageMs(j) <= days * 86400e3 + (dateOnly(j) ? 86400e3 : 0);
+  // Only http(s) links are ever placed in an href.
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "");
+  // Search terms: a known skill or a short term (Go, R, C, AI, .NET) must match as a whole word,
+  // so "Go" doesn't find "Google" and "Java" doesn't find "JavaScript". Longer words match at the start of a word.
+  let SKILL_WORDS = new Set();
+  const rxEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function termTest(t) {
+    const whole = t.length <= 3 || SKILL_WORDS.has(t) || /[^a-z0-9]/.test(t);
+    const start = /^[a-z0-9]/.test(t) ? "(?<![a-z0-9.])" : "";
+    const rx = new RegExp(start + rxEsc(t) + (whole ? "(?![a-z0-9+#])" : ""), "i");
+    return (blob) => rx.test(blob);
+  }
   const authOf = (j) => AUTH[j.auth] || AUTH.unknown;
 
   /* ------------------------------------------------------------------ query state */
@@ -133,11 +158,13 @@
   }
 
   function matches(j, f, skip) {
-    if (f.q) {
-      const terms = f.q.toLowerCase().split(/\s+/).filter(Boolean);
-      if (!terms.every((t) => j._blob.includes(t))) return false;
+    if (f.q && !qTests(f.q).every((test) => test(j._blob))) return false;
+    if (f.company) {
+      // A full company name (from a company card or "More from…") matches only that employer;
+      // a partial name typed by the user ("amazon") still matches every employer containing it.
+      const c = f.company.toLowerCase();
+      if (COMPANIES.has(c) ? j._co !== c : !j._co.includes(c)) return false;
     }
-    if (f.company && !j._co.includes(f.company.toLowerCase())) return false;
     if (skip !== "auth" && f.auth.length && !f.auth.some((a) => j.auth === a || (j.flags || []).includes(a))) return false;
     if (skip !== "cat" && f.cat.length && !f.cat.some((c) => (j.categories || []).includes(c))) return false;
     if (skip !== "skill" && f.skill.length && !f.skill.every((s) => j._skills.has(s.toLowerCase()))) return false;
@@ -157,7 +184,7 @@
       if (!ok) return false;
     }
     if (skip !== "type" && f.type.length && !f.type.some((t) => (j.etype || "").toLowerCase().startsWith(t.toLowerCase()))) return false;
-    if (f.posted && REFRESH && (REFRESH.getTime() - j._t) > (+f.posted) * 86400e3 + 86400e3) return false;
+    if (f.posted && +f.posted > 0 && !withinDays(j, +f.posted)) return false;
     if (f.salary && !((j.salary_max || 0) >= +f.salary)) return false;
     if (f.fresh === "1" && !j.fresher) return false;
     if (f.opt === "1" && !/^Accepted/.test(j.opt || "")) return false;
@@ -168,7 +195,7 @@
     if (how === "salary") l.sort((a, b) => (b.salary_max || 0) - (a.salary_max || 0) || b._t - a._t);
     else if (how === "company") l.sort((a, b) => a.company.localeCompare(b.company) || b._t - a._t);
     else if (how === "sponsor") {
-      const rank = { h1b_confirmed: 0, gc_sponsorship: 1, h1b_potential: 2, no_sponsorship: 3, unknown: 4, citizens_only: 5 };
+      const rank = { h1b_confirmed: 0, gc_sponsorship: 1, h1b_transfer: 2, h1b_potential: 3, no_sponsorship: 4, unknown: 5, citizens_only: 6 };
       l.sort((a, b) => (rank[a.auth] ?? 9) - (rank[b.auth] ?? 9) || b._t - a._t);
     } else l.sort((a, b) => b._t - a._t);
     return l;
@@ -189,7 +216,7 @@
   function authBadges(j) {
     const a = authOf(j);
     let h = `<span class="badge ${a.cls}" title="${esc(j.visa || a.label)}">${ico(j.auth === "citizens_only" ? "info" : "shield", 13)}${esc(a.short)}</span>`;
-    if ((j.flags || []).includes("h1b_transfer")) h += `<span class="badge b-h1b">H-1B transfer</span>`;
+    if (j.auth !== "h1b_transfer" && (j.flags || []).includes("h1b_transfer")) h += `<span class="badge b-h1b">H-1B transfer</span>`;
     return h;
   }
   function badges(j) {
@@ -201,7 +228,9 @@
   }
   const ago = (j) => {
     if (!j._t) return "Date not confirmed";
-    const d = Math.floor(((REFRESH || new Date()).getTime() - j._t) / 86400e3);
+    // calendar days in the visitor's time zone, counted from today
+    const day = (t) => { const x = new Date(t); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()); };
+    const d = Math.round((day(Date.now()) - day(dateOnly(j) ? Date.parse(j.posted.slice(0, 10) + "T12:00:00") : j._t)) / 86400e3);
     return d <= 0 ? "Posted today" : d === 1 ? "Posted 1 day ago" : `Posted ${d} days ago`;
   };
   function jobCard(j, sel) {
@@ -221,7 +250,7 @@
       ${list.map((j) => `<tr data-job="${esc(j.id)}" class="${j.id === selId ? "sel" : ""}"><td><b>${esc(j.title)}</b>${j.fresher ? ' <span class="badge b-fresh">Entry</span>' : ""}</td><td>${esc(j.company)}</td>
         <td>${esc(short(j.location, 40))}<div class="muted small">${esc(j.mode || "")}</div></td><td>${authBadges(j)}</td>
         <td>${esc(j.salary && j.salary !== "Not Disclosed" ? short(j.salary, 30) : "—")}</td><td class="muted">${esc(j.posted_label || "")}</td>
-        <td><a class="btn btn-sm btn-outline" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer" data-stop>Apply</a></td></tr>`).join("")}
+        <td><a class="btn btn-sm btn-outline" href="${esc(safeUrl(j.url) || "#/job/" + j.id)}" target="_blank" rel="noopener noreferrer" data-stop>Apply</a></td></tr>`).join("")}
       </tbody></table></div>`;
   }
   function detailHTML(j, closable) {
@@ -230,13 +259,13 @@
     return `${closable ? `<button class="btn btn-ghost btn-sm close-detail" data-close aria-label="Close details">${ico("x", 16)}</button>` : ""}
       <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${avatar(j.company)}<div><h2>${esc(j.title)}</h2><div class="co"><a href="#/jobs?company=${encodeURIComponent(j.company)}">${esc(j.company)}</a></div></div></div>
       <div class="badges">${badges(j)}</div>
-      <div class="actions"><a class="btn btn-primary" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">Apply on employer site ${ico("external", 16)}</a>
+      <div class="actions"><a class="btn btn-primary" href="${esc(safeUrl(j.url) || "#/job/" + j.id)}" target="_blank" rel="noopener noreferrer">Apply on employer site ${ico("external", 16)}</a>
         <a class="btn btn-outline" href="#/jobs?company=${encodeURIComponent(j.company)}">More from ${esc(short(j.company, 24))}</a></div>
       <h3>Work authorization</h3>
       <dl class="kv">${row("Classification", `<span class="badge ${a.cls}">${esc(a.label)}</span>`)}${row("H-1B transfer", esc(j.h1b_transfer || "Not Confirmed"))}
         ${row("Visa sponsorship", esc(j.visa || "Not Confirmed"))}${row("Green Card holders", esc(j.gc_elig || "Not Confirmed"))}${row("Green Card sponsorship", esc(j.gc_sp || "Not Confirmed"))}
         ${j.fresher ? row("OPT / CPT", esc(j.opt || "Not stated")) : ""}</dl>
-      <div class="evidence"><b>Evidence:</b> “${esc(j.ev_txt || "No statement in posting")}” ${j.ev_url ? `<a href="${esc(j.ev_url)}" target="_blank" rel="noopener noreferrer">Source ${ico("external", 12)}</a>` : ""}</div>
+      <div class="evidence"><b>Evidence:</b> “${esc(j.ev_txt || "No statement in posting")}” ${safeUrl(j.ev_url) ? `<a href="${esc(safeUrl(j.ev_url))}" target="_blank" rel="noopener noreferrer">Source ${ico("external", 12)}</a>` : ""}</div>
       <h3>Job details</h3>
       <dl class="kv">${row("Salary / rate", esc(j.salary || "Not Disclosed"))}${row("Experience", esc(j.exp || "Not Disclosed"))}${row("Seniority", esc(j.seniority || "—"))}
         ${row("Location", esc(j.location || "Not Disclosed"))}${row("Work arrangement", esc(j.mode || "Not Disclosed"))}${row("Employment type", esc(j.etype || "Not Disclosed"))}
@@ -256,7 +285,7 @@
     const companies = countBy(JOBS, (j) => j.company);
     const states = countBy(JOBS, (j) => j.states);
     const s = {
-      total: JOBS.length, today: JOBS.filter(isNew).length,
+      total: JOBS.length, week: JOBS.filter((j) => withinDays(j, 7)).length,
       h1b: JOBS.filter((j) => j.auth === "h1b_confirmed").length, pot: JOBS.filter((j) => j.auth === "h1b_potential").length,
       gc: JOBS.filter((j) => (j.flags || []).includes("gc_eligible")).length, remote: JOBS.filter((j) => j._remote).length,
       cos: companies.size, states: states.size,
@@ -277,7 +306,7 @@
           <div class="field"><label for="h-loc">City, state or ZIP</label><input id="h-loc" placeholder="e.g. Dallas, TX or Remote"></div>
           <div class="field"><label for="h-auth">Work authorization</label><select id="h-auth">
             <option value="">Any</option><option value="h1b_confirmed">H-1B sponsorship confirmed</option><option value="h1b_transfer">H-1B transfer accepted</option>
-            <option value="h1b_confirmed,h1b_potential,gc_sponsorship">H-1B (confirmed + potential)</option><option value="gc_eligible">Green Card holders eligible</option>
+            <option value="h1b_confirmed,h1b_transfer,h1b_potential,gc_sponsorship">H-1B (confirmed, transfer + potential)</option><option value="gc_eligible">Green Card holders eligible</option>
             <option value="gc_sponsorship">Green Card sponsorship</option><option value="no_sponsorship,citizens_only">U.S. citizens / no sponsorship</option></select></div>
           <button class="btn btn-primary" type="submit">${ico("search", 18)} Search Jobs</button>
           <datalist id="co-list">${[...companies.keys()].sort().map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
@@ -286,7 +315,7 @@
       </div></section>
       <div class="container">
         <div class="stats">
-          ${statCard("Total Active Jobs", s.total, "briefcase", "#2563EB", "#/jobs")}${statCard("New Jobs Today", s.today, "sparkles", "#D4A853", "#/jobs?posted=1")}
+          ${statCard("Total Active Jobs", s.total, "briefcase", "#2563EB", "#/jobs")}${statCard("Posted in the Last 7 Days", s.week, "sparkles", "#D4A853", "#/jobs?posted=7")}
           ${statCard("H-1B Sponsorship Jobs", s.h1b, "shield", "#059669", "#/jobs?auth=h1b_confirmed")}${statCard("Potential H-1B Opportunities", s.pot, "trend", "#0D9488", "#/jobs?auth=h1b_potential")}
           ${statCard("Green Card Eligible Jobs", s.gc, "award", "#2563EB", "#/jobs?auth=gc_eligible")}${statCard("Remote Opportunities", s.remote, "home", "#0D9488", "#/remote")}
           ${statCard("Hiring Companies", s.cos, "building", "#14243D", "#/companies")}${statCard("States Covered", s.states, "globe", "#D4A853", "#/insights")}
@@ -337,7 +366,7 @@
   }
   function coCard(c) {
     const s = coStats().get(c);
-    const order = ["h1b_confirmed", "gc_sponsorship", "h1b_potential", "no_sponsorship", "unknown", "citizens_only"];
+    const order = ["h1b_confirmed", "gc_sponsorship", "h1b_transfer", "h1b_potential", "no_sponsorship", "unknown", "citizens_only"];
     const bar = order.map((k) => s.auth[k] ? `<i style="width:${(s.auth[k] / s.n) * 100}%;background:${AUTH[k].color}" title="${esc(AUTH[k].label)}: ${s.auth[k]}"></i>` : "").join("");
     const main = order.find((k) => s.auth[k]);
     return `<a class="card co-card" href="#/jobs?company=${encodeURIComponent(c)}"><div class="co-head">${avatar(c)}<div style="min-width:0"><h3>${esc(c)}</h3><div class="muted small">${fmt(s.n)} open ${s.n === 1 ? "job" : "jobs"}${s.remote ? ` · ${fmt(s.remote)} remote` : ""}</div></div></div>
@@ -347,7 +376,7 @@
   /* ---------- job search page */
   let VIEW = { list: [], shown: 0, f: null, sel: null };
   const PRESETS = {
-    h1b: { title: "H-1B Jobs", sub: "Jobs where the posting confirms visa sponsorship or H-1B transfer, Green Card sponsorship, and potential H-1B roles at employers with a filing history.", f: { auth: ["h1b_confirmed", "gc_sponsorship", "h1b_potential"], sort: "sponsor" } },
+    h1b: { title: "H-1B Jobs", sub: "Jobs where the posting confirms visa sponsorship or H-1B transfer, Green Card sponsorship, and potential H-1B roles at employers with a filing history.", f: { auth: ["h1b_confirmed", "gc_sponsorship", "h1b_transfer", "h1b_potential"], sort: "sponsor" } },
     greencard: { title: "Green Card Jobs", sub: "Roles that don't sponsor visas, so employers are hiring Green Card holders and U.S. citizens. Green Card holders can also apply to any sponsorship role (see All Jobs).", f: { auth: ["no_sponsorship", "unknown"] } },
     remote: { title: "Remote Jobs", sub: "Remote roles open to candidates across the United States.", f: { mode: ["Remote"] } },
     freshers: { title: "Freshers, OPT & Internships", sub: "Internships, co-ops, new-grad and entry-level roles, plus what each posting says about OPT/CPT.", f: { fresh: "1" } },
@@ -436,6 +465,13 @@
     return f;
   }
   function commitFilters(f) {
+    // On a preset page (H-1B, Green Card, Remote, Freshers), removing the preset's own filter leaves the
+    // preset: the same filters continue on All Jobs, so the heading never sits above unrelated results.
+    if (VIEW.preset && Object.entries(PRESETS[VIEW.preset].f).some(([k, v]) => k !== "sort" && (Array.isArray(v) ? !(f[k] || []).length : !f[k]))) {
+      VIEW.preset = null;
+      location.hash = "#/jobs" + toQuery(f);
+      return;
+    }
     const route = VIEW.preset ? "#/" + VIEW.preset : "#/jobs";
     history.replaceState(null, "", route + toQuery(f));
     VIEW.f = { ...parseQuery(toQuery(f).slice(1)) };
@@ -533,7 +569,7 @@
     app.innerHTML = `<div class="page-hero"><div class="container"><h1>Companies</h1><p>Every employer with open roles in the latest data, with how their postings handle sponsorship.</p></div></div>
       <section class="section"><div class="container">
         <div class="section-head"><div class="field" style="min-width:min(420px,100%)"><label for="co-q">Find a company</label><input id="co-q" value="${esc(q)}" placeholder="e.g. Capital One"></div><span class="muted" id="co-count"></span></div>
-        <div class="chips" style="margin-bottom:16px">${["h1b_confirmed", "gc_sponsorship", "h1b_potential", "no_sponsorship", "unknown", "citizens_only"].map((k) => `<span class="badge ${AUTH[k].cls}"><i style="width:8px;height:8px;border-radius:2px;background:${AUTH[k].color};display:inline-block"></i>${esc(AUTH[k].label)}</span>`).join("")}</div>
+        <div class="chips" style="margin-bottom:16px">${["h1b_confirmed", "gc_sponsorship", "h1b_transfer", "h1b_potential", "no_sponsorship", "unknown", "citizens_only"].map((k) => `<span class="badge ${AUTH[k].cls}"><i style="width:8px;height:8px;border-radius:2px;background:${AUTH[k].color};display:inline-block"></i>${esc(AUTH[k].label)}</span>`).join("")}</div>
         <div class="grid-co" id="co-grid"></div></div></section>`;
     $("#co-q").addEventListener("input", (e) => draw(e.target.value));
     draw(q);
@@ -556,7 +592,7 @@
     const card = (t, sub, body) => `<div class="card ins"><h3>${t}</h3><p class="muted small" style="margin:0">${sub}</p>${body}</div>`;
     app.innerHTML = `<div class="page-hero"><div class="container"><h1>Job Market Insights</h1><p>Calculated from the ${fmt(JOBS.length)} active jobs in the latest refresh. Click any bar to see those jobs.</p></div></div>
       <section class="section"><div class="container">${refreshLine()}<div class="ins-grid" style="margin-top:16px">
-        ${card("Work authorization", "How postings handle visa sponsorship.", barList(["h1b_confirmed", "gc_sponsorship", "h1b_potential", "no_sponsorship", "unknown", "citizens_only"].map((k) => [k, byAuth.get(k) || 0, AUTH[k].label]), JOBS.length, (k) => "#/jobs?auth=" + k, (k) => AUTH[k].color))}
+        ${card("Work authorization", "How postings handle visa sponsorship.", barList(["h1b_confirmed", "gc_sponsorship", "h1b_transfer", "h1b_potential", "no_sponsorship", "unknown", "citizens_only"].map((k) => [k, byAuth.get(k) || 0, AUTH[k].label]), JOBS.length, (k) => "#/jobs?auth=" + k, (k) => AUTH[k].color))}
         ${card("Jobs by category", "A job can belong to more than one category.", barList(top(countBy(JOBS, (j) => j.categories), 16), JOBS.length, (k) => "#/jobs?cat=" + encodeURIComponent(k)))}
         ${card("Top states", "Remote roles are counted separately.", barList(top(countBy(JOBS, (j) => j.states), 15).map(([k, v]) => [k, v, STATES[k] || k]), JOBS.length, (k) => "#/jobs?state=" + k, "#0D9488"))}
         ${card("Most requested skills", "Extracted from job descriptions.", barList(top(countBy(JOBS, (j) => j.skills), 15), JOBS.length, (k) => "#/jobs?skill=" + encodeURIComponent(k), "#6366F1"))}
@@ -589,6 +625,7 @@
         <div class="prose" style="margin-top:34px">
           <h2>How to read the sponsorship labels</h2>
           <p><span class="badge b-h1b">H-1B confirmed</span> The posting itself says the employer sponsors visas or accepts H-1B transfers. The quote is shown in each job's Evidence section.</p>
+          <p><span class="badge b-h1b">H-1B transfer only</span> The posting accepts H-1B transfers but says the employer won't file new H-1B petitions.</p>
           <p><span class="badge b-pot">Potential H-1B</span> The employer filed H-1B labor condition applications last fiscal year, but this posting doesn't say. <b>Ask the recruiter before applying.</b></p>
           <p><span class="badge b-gcsp">GC sponsorship</span> The posting mentions Green Card (PERM) sponsorship.</p>
           <p><span class="badge b-gc">No sponsorship</span> Open to Green Card holders and U.S. citizens. The employer won't sponsor a visa.</p>
