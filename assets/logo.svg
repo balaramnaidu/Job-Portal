@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CareerBridge USA logo">
+  <rect width="64" height="64" rx="14" fill="#0B1628"/>
+  <!-- bridge arch: community connection -->
+  <path d="M10 44 C 20 26, 44 26, 54 44" fill="none" stroke="#2563EB" stroke-width="4" stroke-linecap="round"/>
+  <path d="M10 44 H54" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
+  <path d="M20 44 V35 M32 44 V31 M44 44 V35" stroke="#0D9488" stroke-width="3" stroke-linecap="round"/>
+  <!-- rising arrow: career growth -->
+  <path d="M22 24 L32 14 L42 24" fill="none" stroke="#D4A853" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="14" r="2.6" fill="#D4A853"/>
+</svg>

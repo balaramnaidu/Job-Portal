@@ -1,0 +1,8 @@
+# Cloudflare Pages headers: job data and reports change weekly, so browsers re-check them.
+/data/*
+  Cache-Control: public, max-age=300, must-revalidate
+/reports/*
+  Cache-Control: public, max-age=300, must-revalidate
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

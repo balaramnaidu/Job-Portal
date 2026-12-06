@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CareerBridge USA</title>
+  <meta name="description" content="Free community job discovery portal for H-1B, Green Card and authorized professionals across the United States.">
+  <meta name="theme-color" content="#0B1628">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script>
+    // apply saved / system theme before first paint
+    (function () {
+      try {
+        var t = localStorage.getItem("cb-theme");
+        if (!t) t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <a class="skip" href="#app">Skip to content</a>
+  <header class="site">
+    <div class="container">
+      <div class="nav-top">
+        <a class="brand" href="#/" aria-label="Home"><img id="brand-logo" alt=""><span><span id="brand-name"></span><small id="brand-tag"></small></span></a>
+        <form class="nav-search" id="nav-search" role="search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <label class="sr-only" for="nav-q">Search jobs</label>
+          <input id="nav-q" type="search" placeholder="Search title, skill or company…" autocomplete="off">
+        </form>
+        <button class="icon-btn" id="theme-btn" type="button" aria-label="Toggle dark mode"></button>
+        <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Open menu" aria-expanded="false"></button>
+      </div>
+      <nav class="main" id="main-nav" aria-label="Main">
+        <a href="#/" data-nav="home">Home</a>
+        <a href="#/jobs" data-nav="jobs">All Jobs</a>
+        <a href="#/h1b" data-nav="h1b">H-1B Jobs</a>
+        <a href="#/greencard" data-nav="greencard">Green Card Jobs</a>
+        <a href="#/remote" data-nav="remote">Remote Jobs</a>
+        <a href="#/categories" data-nav="categories">Job Categories</a>
+        <a href="#/companies" data-nav="companies">Companies</a>
+        <a href="#/insights" data-nav="insights">Job Market Insights</a>
+        <a href="#/resources" data-nav="resources">Resources</a>
+        <a href="#/about" data-nav="about">About Us</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app" tabindex="-1"><div class="loading"><div class="spinner"></div>Loading the latest jobs…</div></main>
+
+  <footer class="site">
+    <div class="container">
+      <div class="cols">
+        <div>
+          <a class="brand" href="#/"><img id="foot-logo" alt="" width="30" height="30"><span id="foot-name"></span></a>
+          <p id="foot-msg" style="margin-top:12px"></p>
+          <p class="small">Free for everyone. No ads, no sign-up, no tracking.</p>
+        </div>
+        <div>
+          <h4>Explore</h4>
+          <ul>
+            <li><a href="#/jobs">All Jobs</a></li>
+            <li><a href="#/h1b">H-1B Jobs</a></li>
+            <li><a href="#/greencard">Green Card Jobs</a></li>
+            <li><a href="#/freshers">Freshers, OPT &amp; Internships</a></li>
+            <li><a href="#/remote">Remote Jobs</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Community</h4>
+          <ul>
+            <li><a href="#/reports">Weekly Job Reports</a></li>
+            <li><a href="#/insights">Job Market Insights</a></li>
+            <li><a href="#/resources">Resources</a></li>
+            <li><a href="#/about">About &amp; Methodology</a></li>
+            <li id="foot-contact"></li>
+          </ul>
+        </div>
+      </div>
+      <div class="legal" id="foot-legal"></div>
+    </div>
+  </footer>
+
+  <script src="data/jobs.js" onerror="window.JOBS_DATA = null"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
